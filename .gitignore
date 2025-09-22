@@ -1,0 +1,22 @@
+node_modules
+.env
+coverage
+coverage.json
+typechain
+typechain-types
+
+# Hardhat files
+cache
+artifacts
+abi
+!airdrop/abi/
+
+# Mac OS
+.DS_Store
+
+# sensitive files
+wallet.json
+wallet.*.json
+
+*.csv
+*.log

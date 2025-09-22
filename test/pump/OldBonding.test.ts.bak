@@ -1,0 +1,724 @@
+// import hre, { ethers } from "hardhat";
+// import { Log } from "@ethersproject/abstract-provider";
+// import { expect } from "chai";
+// import { loadFixture } from "@nomicfoundation/hardhat-toolbox/network-helpers";
+// import { deployBonding, deployMajorToken, deployXFactory, deployXRouter } from "../../lib/deploy";
+// import UniswapV3Pool from "@uniswap/v3-core/artifacts/contracts/UniswapV3Pool.sol/UniswapV3Pool.json";
+// import UniswapV3Factory from "@uniswap/v3-core/artifacts/contracts/UniswapV3Factory.sol/UniswapV3Factory.json";
+// import NonfungiblePositionManager from "@uniswap/v3-periphery/artifacts/contracts/NonfungiblePositionManager.sol/NonfungiblePositionManager.json";
+// import WETH9 from "./WETH9.json";
+// import NonfungibleTokenPositionDescriptor from "@uniswap/v3-periphery/artifacts/contracts/NonfungibleTokenPositionDescriptor.sol/NonfungibleTokenPositionDescriptor.json";
+// import NFTDescriptor from "@uniswap/v3-periphery/artifacts/contracts/libraries/NFTDescriptor.sol/NFTDescriptor.json";
+// import { Bonding } from "../../typechain-types";
+
+
+// const linkLibraries = ({ bytecode, linkReferences }: { bytecode: string, linkReferences: any }, libraries: any) => {
+//   Object.keys(linkReferences).forEach((fileName) => {
+//     Object.keys(linkReferences[fileName]).forEach((contractName) => {
+//       if (!libraries.hasOwnProperty(contractName)) {
+//         throw new Error(`Missing link library name ${contractName}`)
+//       }
+//       const address = ethers
+//         .getAddress(libraries[contractName])
+//         .toLowerCase()
+//         .slice(2)
+//       linkReferences[fileName][contractName].forEach(
+//         ({ start, length }: { start: number, length: number }) => {
+//           const start2 = 2 + start * 2
+//           const length2 = length * 2
+//           bytecode = bytecode
+//             .slice(0, start2)
+//             .concat(address)
+//             .concat(bytecode.slice(start2 + length2, bytecode.length))
+//         }
+//       )
+//     })
+//   })
+//   return bytecode
+// }
+
+// describe("Test Bonding Contract", function () {
+
+//   const getAccounts = async () => {
+//     const [deployer, ipVault, founder, poorMan, trader, treasury] =
+//       await hre.ethers.getSigners();
+//     return { deployer, ipVault, founder, poorMan, trader, treasury };
+//   };
+
+//   async function deployBaseContracts() {
+//     const { deployer, ipVault, treasury } = await getAccounts();
+
+//     const xterToken = await deployMajorToken(deployer.address, deployer.address);
+
+//     ///////////////////////////////////////////////
+//     // xFactory & xRouter
+//     ///////////////////////////////////////////////
+//     const xFactory = await deployXFactory(treasury.address, 0, 0)
+//     await xFactory.grantRole(await xFactory.ADMIN_ROLE(), deployer);
+//     const xRouter = await deployXRouter(xFactory.target, xterToken.target)
+//     await xFactory.setRouter(xRouter.target);
+
+//     ///////////////////////////////////////////////
+//     // Uniswap V3 Contracts
+//     ///////////////////////////////////////////////
+//     const factory = await hre.ethers.getContractFactory(UniswapV3Factory.abi, UniswapV3Factory.bytecode);
+//     const uniswapV3FactoryRaw = await factory.deploy();
+//     const uniswapV3Factory = await hre.ethers.getContractAt("IUniswapV3Factory", uniswapV3FactoryRaw.target);
+//     // console.log("UniswapV3Factory deployed to:", uniswapV3Factory.target);
+
+//     // Deploy WETH
+//     const wethFactory = await hre.ethers.getContractFactory(WETH9.abi, WETH9.bytecode);
+//     const WETH = await wethFactory.deploy();
+//     // console.log("WETH deployed to:", WETH.target);
+
+//     // Deploy NFTDescriptor library
+//     const nftDescriptorLibraryFactory = await ethers.getContractFactory(NFTDescriptor.abi, NFTDescriptor.bytecode);
+//     const nftDescriptorLibrary = await nftDescriptorLibraryFactory.deploy()
+//     // console.log("nftDescriptorLibrary deployed to:", nftDescriptorLibrary.target);
+
+//     // Link NFTDescriptor library to NonfungibleTokenPositionDescriptor
+//     const linkedBytecode = linkLibraries(
+//       {
+//         bytecode: NonfungibleTokenPositionDescriptor.bytecode,
+//         linkReferences: {
+//           "NFTDescriptor.sol": {
+//             NFTDescriptor: [
+//               {
+//                 length: 20,
+//                 start: 1681,  // 1261 to 1681
+//               },
+//             ],
+//           },
+//         },
+//       },
+//       {
+//         NFTDescriptor: nftDescriptorLibrary.target,
+//       }
+//     );
+//     // Deploy NonfungibleTokenPositionDescriptor
+//     const nonfungibleTokenPositionDescriptorFactory = await ethers.getContractFactory(
+//       NonfungibleTokenPositionDescriptor.abi,
+//       linkedBytecode
+//     )
+
+//     const nonfungibleTokenPositionDescriptor = (await nonfungibleTokenPositionDescriptorFactory.deploy(
+//       WETH.target,
+//       // 'ETH' as a bytes32 string
+//       // '0x4554480000000000000000000000000000000000000000000000000000000000'
+//       ethers.encodeBytes32String('ETH')  // 使用 ethers.encodeBytes32String 来编码字符串
+//     ))
+//     // console.log("nonfungibleTokenPositionDescriptor deployed to:", nonfungibleTokenPositionDescriptor.target);
+
+//     // Deploy NonfungiblePositionManager
+//     const nonfungiblePositionManager = await hre.ethers.getContractFactory(NonfungiblePositionManager.abi, NonfungiblePositionManager.bytecode);
+//     const uniswapNPositionManagerRaw = await nonfungiblePositionManager.deploy(
+//       uniswapV3Factory.target,
+//       WETH.target,
+//       nonfungibleTokenPositionDescriptor.target
+//     );
+//     const uniswapNPositionManager = await hre.ethers.getContractAt("INonfungiblePositionManager", uniswapNPositionManagerRaw.target);
+//     // console.log("uniswapNPositionManager deployed to:", uniswapNPositionManager.target);
+
+//     ///////////////////////////////////////////////
+//     // Bonding
+//     ///////////////////////////////////////////////
+//     const bonding = await deployBonding(
+//       xFactory.target, // Use the target address of xFactory
+//       xRouter.target,  // Use the target address of xRouter
+//       treasury.address, // Use treasury address as feeTo
+//       100000, // 100 XTER
+//       "1000000000", // initial supply 1B
+//       10000, // asset rate
+//       100, // max transaction
+//       uniswapNPositionManager.target,
+//       // hre.ethers.ZeroAddress,  // 0x000
+//       hre.ethers.parseEther("85000000"), // gradThreshold
+//     );
+//     // console.log('bonding.target ==', bonding.target)
+
+//     await xFactory.grantRole(await xFactory.CREATOR_ROLE(), bonding.target);
+//     await xRouter.grantRole(await xRouter.EXECUTOR_ROLE(), bonding.target);
+//     return { xterToken, bonding, xRouter, xFactory, uniswapNPositionManager, uniswapV3Factory };
+//     // return { xterToken, bonding, xRouter, xFactory, nonfungiblePositionManager };
+//   }
+
+//   async function getLaunchEventArgs(tx: any, bonding: Bonding) {
+//     const receipt = await tx.wait();
+//     const launchEvent = receipt?.logs.find(
+//       (log: Log) => {
+//         try {
+//           return bonding.interface.parseLog({
+//             topics: [...log.topics],
+//             data: log.data
+//           })?.name === "Launch"
+//         } catch {
+//           return false
+//         }
+//       }
+//     );
+
+//     if (!launchEvent) {
+//       throw new Error("Launch event not found in transaction");
+//     }
+
+//     const parsedLog = bonding.interface.parseLog({
+//       topics: [...launchEvent.topics],
+//       data: launchEvent.data
+//     }) as any;
+
+//     const { token: tokenAddress, pair: pairAddress } = parsedLog.args;
+
+//     return {
+//       tokenAddress,
+//       pairAddress,
+//       launchEvent
+//     };
+//   }
+
+//   it("Should deploy the Bonding contract successfully", async function () {
+//     const { bonding } = await loadFixture(deployBaseContracts);
+//     expect(bonding).to.not.be.undefined;
+//   });
+
+//   it("should be able to launch memecoin", async function () {
+//     const { xterToken, bonding, xRouter } = await loadFixture(
+//       deployBaseContracts
+//     );
+//     const { deployer, founder, treasury } = await getAccounts();
+
+//     await xterToken.connect(deployer).transfer(founder.address, hre.ethers.parseEther("200"));
+//     await xterToken
+//       .connect(founder)
+//       .approve(bonding.target, hre.ethers.parseEther("1000"));
+
+//     const tx = await bonding.connect(founder).launch(
+//       "Cat",
+//       "$CAT",
+//       "it is a cat",
+//       "",
+//       ["", "", "", ""],
+//       hre.ethers.parseEther("200")
+//     );
+
+//     const { tokenAddress, pairAddress } = await getLaunchEventArgs(tx, bonding);
+
+//     // 验证事件
+//     await expect(tx)
+//       .to.emit(bonding, 'Launch')
+//       .withArgs(tokenAddress, pairAddress);
+
+//     // 获取代币信息
+//     const tokenInfo = await bonding.tokenInfo(tokenAddress);
+//     const token = await ethers.getContractAt("XERC20", tokenInfo.token);
+//     const pair = await ethers.getContractAt("XPair", tokenInfo.pair);
+//     const [reserveA, reserveB] = await pair.getReserves();
+
+//     // console.log('reserveA ==', reserveA)
+//     // console.log('reserveB ==', reserveB)
+
+//     // Verify Trade event
+//     await expect(tx)
+//       .to.emit(bonding, 'Trade')
+//       .withArgs(founder.address, tokenInfo.token, true,
+//         ethers.parseEther("1000000000"),
+//         ethers.parseEther("3000"),  // 
+//         reserveA,
+//         reserveB
+//       );
+
+//     // Treasury should have 100 $XTER
+//     expect(
+//       hre.ethers.formatEther(await xterToken.balanceOf(treasury.address))
+//     ).to.be.equal("100.0");
+//     expect(
+//       hre.ethers.formatEther(await xterToken.balanceOf(tokenInfo.pair))
+//     ).to.be.equal("100.0");
+//     expect(
+//       hre.ethers.formatEther(await xterToken.balanceOf(founder.address))
+//     ).to.be.equal("0.0");
+
+//     expect(hre.ethers.formatEther(await token.balanceOf(founder.address))).to.be.equal(
+//       "32258064.516129032258064517"
+//     );
+//   });
+
+//   it("should be able to launch memecoin with initialPurchase = 0", async function () {
+//     const { xterToken, bonding, xRouter } = await loadFixture(
+//       deployBaseContracts
+//     );
+//     const { deployer, founder, treasury } = await getAccounts();
+
+//     await xterToken.connect(deployer).transfer(founder.address, hre.ethers.parseEther("100"));
+//     await xterToken
+//       .connect(founder)
+//       .approve(bonding.target, hre.ethers.parseEther("1000"));
+
+//     // Launch the memecoin with initialPurchase = 0
+//     const tx = await bonding.connect(founder).launch(
+//       "Cat",
+//       "$CAT",
+//       "it is a cat",
+//       "",
+//       ["", "", "", ""],
+//       hre.ethers.parseEther("100")
+//     );
+
+//     const { tokenAddress } = await getLaunchEventArgs(tx, bonding);
+//     const tokenInfo = await bonding.tokenInfo(tokenAddress);
+//     const token = await ethers.getContractAt("XERC20", tokenInfo.token);
+//     const pair = await ethers.getContractAt("XPair", tokenInfo.pair);
+//     const [reserveA, reserveB] = await pair.getReserves();
+
+//     // Verify Trade event
+//     await expect(tx)
+//       .to.emit(bonding, 'Trade')
+//       .withArgs(founder.address, tokenInfo.token, true,
+//         ethers.parseEther("1000000000"),
+//         ethers.parseEther("3000"),  // 
+//         reserveA,
+//         reserveB
+//       ); // Adjust newReserveA and newReserveB as necessary
+
+//     // Treasury should have 100 $XTER
+//     expect(
+//       hre.ethers.formatEther(await xterToken.balanceOf(treasury.address))
+//     ).to.be.equal("100.0");
+//     expect(
+//       hre.ethers.formatEther(await xterToken.balanceOf(tokenInfo.pair))
+//     ).to.be.equal("0.0");
+//     expect(
+//       hre.ethers.formatEther(await xterToken.balanceOf(founder.address))
+//     ).to.be.equal("0.0");
+//     expect(hre.ethers.formatEther(await token.balanceOf(tokenInfo.pair))).to.be.equal(
+//       "1000000000.0"
+//     );
+//     expect(hre.ethers.formatEther(await token.balanceOf(founder.address))).to.be.equal(
+//       "0.0"
+//     );
+//   });
+
+//   it("should be able to buy tokens", async function () {
+//     const { xterToken, bonding, xRouter } = await loadFixture(deployBaseContracts);
+//     const { deployer, founder, trader } = await getAccounts();
+
+//     await xterToken.connect(deployer).transfer(founder.address, hre.ethers.parseEther("1000"));
+//     await xterToken.connect(founder).approve(bonding.target, hre.ethers.parseEther("1000"));
+
+//     // Launch a new token
+//     const tx = await bonding.connect(founder).launch(
+//       "Dog",
+//       "$DOG",
+//       "it is a dog",
+//       "",
+//       ["", "", "", ""],
+//       hre.ethers.parseEther("200")
+//     );
+//     const { tokenAddress } = await getLaunchEventArgs(tx, bonding);
+//     const tokenInfo = await bonding.tokenInfo(tokenAddress);
+//     const token = await ethers.getContractAt("XERC20", tokenInfo.token);
+
+//     // Trader buys tokens
+//     await xterToken.connect(deployer).transfer(trader.address, hre.ethers.parseEther("1000"));
+//     // Trader needs to approve router to spend their token
+//     await xterToken.connect(trader).approve(xRouter.target, hre.ethers.parseEther("5000"));
+
+//     const amountsOut = await xRouter.getAmountsOut(
+//       tokenInfo.token,
+//       await xterToken.getAddress(), // assetToken
+//       hre.ethers.parseEther("100"),
+//     );
+
+//     // Get current reserves
+//     const factory = await ethers.getContractAt("XFactory", await bonding.factory());
+//     const pairAddress = await factory.getPair(tokenInfo.token, await xRouter.assetToken());
+//     const pair = await ethers.getContractAt("IXPair", pairAddress);
+//     const [reserveA, reserveB] = await pair.getReserves();
+
+//     // Calculate new reserves
+//     const newReserveA = reserveA - amountsOut; // After purchase, reserveA decreases
+//     const newReserveB = reserveB + hre.ethers.parseEther("100"); // After purchase, reserveB increases
+
+//     // Print reserves and price before buying
+//     // console.log("Before Buy:");
+//     // console.log("Reserve A:", hre.ethers.formatEther(reserveA));
+//     // console.log("Reserve B:", hre.ethers.formatEther(reserveB));
+//     // console.log("Price of MEME in XTER:", reserveA / reserveB);
+
+//     // Listen for events
+//     await expect(bonding.connect(trader).buy(hre.ethers.parseEther("100"), tokenInfo.token, amountsOut))
+//       .to.emit(bonding, 'Trade')
+//       .withArgs(trader.address, tokenInfo.token, true, reserveA, reserveB, newReserveA, newReserveB);
+
+//     // Print reserves and price after buying
+//     // console.log("After Buy:");
+//     // console.log("New Reserve A:", hre.ethers.formatEther(newReserveA));
+//     // console.log("New Reserve B:", hre.ethers.formatEther(newReserveB));
+//     // console.log("New Price of MEME in XTER:", newReserveA / newReserveB);
+
+//     // Check balances after purchase
+//     expect(hre.ethers.formatEther(await xterToken.balanceOf(trader.address))).to.be.equal("900.0");
+//     expect(await token.balanceOf(trader.address)).to.be.equal(amountsOut);
+//   });
+
+//   it("should be able to sell tokens", async function () {
+//     const { xterToken, bonding, xRouter } = await loadFixture(deployBaseContracts);
+//     const { deployer, founder, trader } = await getAccounts();
+
+//     await xterToken.connect(deployer).transfer(founder.address, hre.ethers.parseEther("200"));
+//     await xterToken.connect(founder).approve(bonding.target, hre.ethers.parseEther("1000"));
+
+//     // Launch a new token
+//     const tx = await bonding.connect(founder).launch(
+//       "Bird",
+//       "$BIRD",
+//       "it is a bird",
+//       "",
+//       ["", "", "", ""],
+//       hre.ethers.parseEther("200")
+//     );
+//     const { tokenAddress } = await getLaunchEventArgs(tx, bonding);
+//     const tokenInfo = await bonding.tokenInfo(tokenAddress);
+//     const token = await ethers.getContractAt("XERC20", tokenInfo.token);
+
+//     // Trader buys tokens
+//     await xterToken.connect(deployer).transfer(trader.address, hre.ethers.parseEther("200"));
+//     await xterToken.connect(trader).approve(xRouter.target, hre.ethers.parseEther("1000"));
+//     await bonding.connect(trader).buy(hre.ethers.parseEther("100"), tokenInfo.token, 0);
+
+//     // Trader sells tokens
+//     const traderTokenBalance = await token.balanceOf(trader.address);
+//     // console.log('traderTokenBalance ==', traderTokenBalance)
+//     // Trader needs to approve router to spend their token
+//     await token.connect(trader).approve(xRouter.target, traderTokenBalance);
+
+//     const amountsOut = await xRouter.getAmountsOut(
+//       tokenInfo.token,
+//       hre.ethers.ZeroAddress, // not assetToken, means sell
+//       traderTokenBalance,
+//     );
+//     // console.log('XTER amountsOut ==', amountsOut)
+
+//     // Get current reserves
+//     const factory = await ethers.getContractAt("XFactory", await bonding.factory());
+//     const pairAddress = await factory.getPair(tokenInfo.token, await xRouter.assetToken());
+//     const pair = await ethers.getContractAt("IXPair", pairAddress);
+//     const [reserveA, reserveB] = await pair.getReserves();
+
+//     // Calculate new reserves
+//     const newReserveA = reserveA + traderTokenBalance; // After selling, reserveA increases
+//     const newReserveB = reserveB - amountsOut; // After selling, reserveB decreases
+
+//     // Print reserves and price before selling
+//     // console.log("Before Sell:");
+//     // console.log("Reserve A:", hre.ethers.formatEther(reserveA));
+//     // console.log("Reserve B:", hre.ethers.formatEther(reserveB));
+//     // console.log("Price of MEME in XTER:", reserveA / reserveB);
+
+//     // Listen for events
+//     await expect(bonding.connect(trader).sell(traderTokenBalance, tokenInfo.token, amountsOut))
+//       .to.emit(bonding, 'Trade')
+//       .withArgs(trader.address, tokenInfo.token, false, reserveA, reserveB, newReserveA, newReserveB);
+
+//     // Print reserves and price after selling
+//     // console.log("After Sell:");
+//     // console.log("New Reserve A:", hre.ethers.formatEther(newReserveA));
+//     // console.log("New Reserve B:", hre.ethers.formatEther(newReserveB));
+//     // console.log("New Price of MEME in XTER:", newReserveA / newReserveB);
+
+//     expect(hre.ethers.formatEther(await xterToken.balanceOf(trader.address))).to.be.equal("200.0");
+//     expect(parseFloat(hre.ethers.formatEther(await token.balanceOf(trader.address)))).to.be.equal(0);
+//   });
+
+//   it("should create, trade, and automatically pump MEME token when gradThreshold is reached", async function () {
+//     const { xterToken, bonding, xRouter,
+//       uniswapNPositionManager,
+//       uniswapV3Factory
+//     } = await loadFixture(deployBaseContracts);
+//     const { deployer, founder, trader } = await getAccounts();
+
+//     await xterToken.connect(deployer).transfer(founder.address, hre.ethers.parseEther("200"));
+//     await xterToken
+//       .connect(founder)
+//       .approve(bonding.target, hre.ethers.parseEther("1000"));
+
+//     // Create MEME token
+//     const tx = await bonding.connect(founder).launch(
+//       "MEME",
+//       "$MEME",
+//       "it is a meme token",
+//       "",
+//       ["", "", "", ""],
+//       hre.ethers.parseEther("200")
+//     );
+//     const { tokenAddress } = await getLaunchEventArgs(tx, bonding);
+//     const tokenInfo = await bonding.tokenInfo(tokenAddress);
+//     const token = await ethers.getContractAt("XERC20", tokenInfo.token);
+
+//     // Trader buys MEME token until gradThreshold is reached
+//     await xterToken.connect(deployer).transfer(trader.address, hre.ethers.parseEther("1000000"));
+//     await xterToken.connect(trader).approve(xRouter.target, hre.ethers.parseEther("5000000"));
+
+//     let totalBought = hre.ethers.parseEther('0'); // Ensure totalBought is of BigNumber type
+//     const targetAmount = hre.ethers.parseEther("85000000"); // gradThreshold
+
+//     while (!await token.pump()) {
+//       const amountsOut = await xRouter.getAmountsOut(
+//         tokenInfo.token,
+//         await xterToken.getAddress(), // assetToken
+//         hre.ethers.parseEther("10000"),
+//       );
+
+//       await bonding.connect(trader).buy(hre.ethers.parseEther("10000"), tokenInfo.token, amountsOut);
+//       totalBought = totalBought + amountsOut; // Use add method
+//       // console.log('totalBought ==', hre.ethers.formatEther(totalBought))
+
+//       // Get current pool token amounts and price
+//       const factory = await ethers.getContractAt("XFactory", await bonding.factory());
+//       const pairAddress = await factory.getPair(tokenInfo.token, await xRouter.assetToken());
+//       const pair = await ethers.getContractAt("IXPair", pairAddress);
+//       const [reserveA, reserveB] = await pair.getReserves();
+
+//       // Print current pool status
+//       console.log("Current pool status:");
+//       console.log("Token A amount:", hre.ethers.formatEther(reserveA));
+//       console.log("Token B amount:", hre.ethers.formatEther(reserveB));
+//       if (reserveB === 0n) {
+//         console.warn("Warning: reserveB is zero, cannot calculate current price.");
+//       } else {
+//         console.log("Current price:", reserveA / reserveB);
+//       }
+//     }
+
+//     // Verify if pump was triggered
+//     const isPumped = await token.pump();
+//     expect(isPumped).to.be.true;
+
+//     // Print Uniswap V3 liquidity pool information
+//     const poolFee = 3000; // 0.3% fee tier
+//     const poolAddress = await uniswapV3Factory.getPool(token.target, xterToken.target, poolFee);
+
+//     console.log("\nUniswap V3 Pool Basic Information:");
+//     console.log("Pool address:", poolAddress);
+//     console.log("Fee tier:", poolFee / 10000, "%");
+
+//     const pool = await ethers.getContractAt(
+//       UniswapV3Pool.abi,
+//       poolAddress
+//     ) as any;
+
+//     // Get token addresses
+//     const token0 = await pool.token0();
+//     const token1 = await pool.token1();
+
+//     // Get token contracts
+//     const token0Contract = await ethers.getContractAt("XERC20", token0);
+//     const token1Contract = await ethers.getContractAt("XERC20", token1);
+
+//     // Get token symbols
+//     const token0Symbol = await token0Contract.symbol();
+//     const token1Symbol = await token1Contract.symbol();
+
+//     // Get pool state
+//     const slot0 = await pool.slot0();
+//     const liquidity = await pool.liquidity();
+//     const sqrtPriceX96 = BigInt(slot0[0]);
+
+//     // Calculate actual token amounts (full range liquidity)
+//     const Q96 = BigInt(2) ** BigInt(96);
+//     const currentLiquidity = BigInt(liquidity);
+
+//     // Use Uniswap V3 formula to calculate amounts
+//     let amount0 = currentLiquidity * Q96 / sqrtPriceX96;
+//     let amount1 = currentLiquidity * sqrtPriceX96 / Q96;
+
+//     console.log("\nActual Pool Liquidity:");
+//     console.log(`Total Liquidity: ${liquidity.toString()}`);
+//     console.log(`${token0Symbol} Amount: ${ethers.formatEther(amount0)}`);
+//     console.log(`${token1Symbol} Amount: ${ethers.formatEther(amount1)}`);
+
+//     console.log("\nPool Detailed Information:");
+//     console.log("Token Addresses:");
+//     console.log(`- Token0 (${token0Symbol}):`, token0);
+//     console.log(`- Token1 (${token1Symbol}):`, token1);
+
+//     console.log("\nPool State (slot0):");
+//     console.log("- sqrtPriceX96:", sqrtPriceX96.toString());
+//     console.log("- tick:", slot0[1].toString());
+//     console.log("- observationIndex:", slot0[2].toString());
+//     console.log("- observationCardinality:", slot0[3].toString());
+//     console.log("- observationCardinalityNext:", slot0[4].toString());
+//     console.log("- feeProtocol:", slot0[5].toString());
+//     console.log("- unlocked:", slot0[6]);
+
+//     console.log("\nPrice Calculations:");
+//     console.log("- Q96:", Q96.toString());
+//     console.log("- sqrtPriceX96:", sqrtPriceX96.toString());
+
+//     const priceX96 = (sqrtPriceX96 * sqrtPriceX96) / Q96;
+//     const price = priceX96 * BigInt(1e18) / Q96;
+
+//     console.log("- price:", ethers.formatEther(price));
+
+//     console.log("\nLiquidity Information:");
+//     console.log("- Total Liquidity:", liquidity.toString());
+//     console.log(`- ${token0Symbol} Amount:`, ethers.formatEther(amount0));
+//     console.log(`- ${token1Symbol} Amount:`, ethers.formatEther(amount1));
+
+//     console.log("\nPrice Information:");
+//     const price0to1 = price;
+//     const price1to0 = BigInt(1e18) * BigInt(1e18) / price;
+
+//     console.log(`- Price (${token1Symbol} per ${token0Symbol}):`, ethers.formatEther(price0to1));
+//     console.log(`- Price (${token0Symbol} per ${token1Symbol}):`, ethers.formatEther(price1to0));
+//   });
+
+//   it("should correctly calculate token price and liquidity info", async function () {
+//     const { xterToken, bonding, xRouter, xFactory } = await loadFixture(deployBaseContracts);
+//     const { deployer, founder } = await getAccounts();
+
+//     // Transfer some XTER to creator
+//     await xterToken.connect(deployer).transfer(founder.address, hre.ethers.parseEther("1000"));
+//     await xterToken.connect(founder).approve(bonding.target, hre.ethers.parseEther("1000"));
+
+//     // Create token
+//     const tx = await bonding.connect(founder).launch(
+//       "Test Token",
+//       "TEST",
+//       "Test Description",
+//       "",
+//       ["", "", "", ""],
+//       hre.ethers.parseEther("300")  // Initial purchase of 300 XTER
+//     );
+
+//     const { tokenAddress } = await getLaunchEventArgs(tx, bonding);
+
+//     // Get complete token information
+//     const tokenInfo = await bonding.getFullToken(tokenAddress);
+
+//     // Get reserve amounts directly from pair contract for comparison
+//     const pairAddress = await xFactory.getPair(tokenAddress, await xRouter.assetToken());
+//     const pair = await ethers.getContractAt("IXPair", pairAddress);
+//     const [actualReserveA, actualReserveB] = await pair.getReserves();
+
+//     console.log("\nToken Information:");
+//     console.log("Name:", tokenInfo.data.name);
+//     console.log("Symbol:", tokenInfo.data.ticker);
+//     console.log("Total Supply:", hre.ethers.formatEther(tokenInfo.data.supply));
+//     console.log("Volume:", hre.ethers.formatEther(tokenInfo.data.volume));
+
+//     console.log("\nPool Status:");
+//     console.log("MEME Reserve:", hre.ethers.formatEther(tokenInfo.data.reserveA));
+//     console.log("XTER Reserve:", hre.ethers.formatEther(tokenInfo.data.reserveB));
+//     console.log("Actual MEME Reserve:", hre.ethers.formatEther(actualReserveA));
+//     console.log("Actual XTER Reserve:", hre.ethers.formatEther(actualReserveB));
+//     console.log("Price (MEME/XTER):", hre.ethers.formatEther(tokenInfo.data.price));
+//     console.log("Market Cap:", hre.ethers.formatEther(tokenInfo.data.marketCap));
+//     console.log("Liquidity:", hre.ethers.formatEther(tokenInfo.data.liquidity));
+
+//     // Verify basic information
+//     expect(tokenInfo.data.name).to.equal("Test Token");
+//     expect(tokenInfo.data.ticker).to.equal("TEST");
+//     expect(tokenInfo.trading).to.be.true;
+
+//     // Verify reserve amounts
+//     expect(tokenInfo.data.reserveA).to.equal(actualReserveA);
+//     expect(tokenInfo.data.reserveB).to.equal(actualReserveB);
+
+//     // Verify numerical calculations
+//     expect(tokenInfo.data.liquidity).to.equal(tokenInfo.data.reserveB * 2n);
+//     expect(tokenInfo.data.price).to.equal(
+//       tokenInfo.data.reserveA > 0n ?
+//         tokenInfo.data.reserveA / tokenInfo.data.reserveB :
+//         0n
+//     );
+//     expect(tokenInfo.data.marketCap).to.equal(
+//       (tokenInfo.data.supply * tokenInfo.data.reserveB) / tokenInfo.data.reserveA
+//     );
+
+//     // Verify trading volume
+//     expect(tokenInfo.data.volume).to.equal(hre.ethers.parseEther("200"));
+//   });
+
+//   it("should correctly calculate token price and liquidity info after multiple trades", async function () {
+//     const { xterToken, bonding, xRouter, xFactory } = await loadFixture(deployBaseContracts);
+//     const { deployer, founder, trader } = await getAccounts();
+
+//     // Transfer XTER to creator and trader
+//     await xterToken.connect(deployer).transfer(founder.address, hre.ethers.parseEther("1000"));
+//     await xterToken.connect(deployer).transfer(trader.address, hre.ethers.parseEther("1000"));
+
+//     // Creator approves bonding contract
+//     await xterToken.connect(founder).approve(bonding.target, hre.ethers.parseEther("1000"));
+
+//     // Trader needs to approve xRouter contract, not bonding contract
+//     await xterToken.connect(trader).approve(xRouter.target, hre.ethers.parseEther("1000"));
+
+//     // Create token
+//     const tx = await bonding.connect(founder).launch(
+//       "Test Token",
+//       "TEST",
+//       "Test Description",
+//       "",
+//       ["", "", "", ""],
+//       hre.ethers.parseEther("300")  // Initial purchase of 300 XTER
+//     );
+
+//     const { tokenAddress } = await getLaunchEventArgs(tx, bonding);
+//     const token = await ethers.getContractAt("XERC20", tokenAddress);
+
+//     // Verify initial state
+//     await verifyTokenStatus("Initial State", tokenAddress);
+
+//     // Trader buys tokens
+//     console.log("\nExecuting first buy...");
+//     await bonding.connect(trader).buy(
+//       hre.ethers.parseEther("100"),
+//       tokenAddress,
+//       0
+//     );
+
+//     // Verify first buy state
+//     await verifyTokenStatus("After First Buy", tokenAddress);
+
+//     // Trader buys tokens again
+//     console.log("\nExecuting second buy...");
+//     await bonding.connect(trader).buy(
+//       hre.ethers.parseEther("200"),
+//       tokenAddress,
+//       0
+//     );
+
+//     // Verify second buy state
+//     await verifyTokenStatus("After Second Buy", tokenAddress);
+
+//     async function verifyTokenStatus(stage: string, tokenAddress: string) {
+//       const tokenInfo = await bonding.getFullToken(tokenAddress);
+//       const pairAddress = await xFactory.getPair(tokenAddress, await xRouter.assetToken());
+//       const pair = await ethers.getContractAt("IXPair", pairAddress);
+//       const [actualReserveA, actualReserveB] = await pair.getReserves();
+
+//       console.log(`\n=== ${stage} ===`);
+//       console.log("Pool Status:");
+//       console.log("MEME Reserve:", hre.ethers.formatEther(tokenInfo.data.reserveA));
+//       console.log("XTER Reserve:", hre.ethers.formatEther(tokenInfo.data.reserveB));
+//       console.log("Actual MEME Reserve:", hre.ethers.formatEther(actualReserveA));
+//       console.log("Actual XTER Reserve:", hre.ethers.formatEther(actualReserveB));
+//       console.log("Price (MEME/XTER):", hre.ethers.formatEther(tokenInfo.data.price));
+//       console.log("Market Cap:", hre.ethers.formatEther(tokenInfo.data.marketCap));
+//       console.log("Liquidity:", hre.ethers.formatEther(tokenInfo.data.liquidity));
+//       console.log("Total Volume:", hre.ethers.formatEther(tokenInfo.data.volume));
+
+//       // Verify reserve amounts
+//       expect(tokenInfo.data.reserveA).to.equal(actualReserveA);
+//       expect(tokenInfo.data.reserveB).to.equal(actualReserveB);
+
+//       // Verify numerical calculations
+//       expect(tokenInfo.data.liquidity).to.equal(tokenInfo.data.reserveB * 2n);
+//       if (tokenInfo.data.reserveA > 0n) {
+//         expect(tokenInfo.data.price).to.equal(
+//           tokenInfo.data.reserveA / tokenInfo.data.reserveB
+//         );
+//       }
+//     }
+//   });
+// });
