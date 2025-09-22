@@ -233,8 +233,6 @@ describe("Test Bonding Contract", function () {
     const bonding = await deployBonding(
       xFactory.target,
       xRouter.target,
-      treasury.address,
-      isWETHVersion ? ethers.parseEther("0.1") : ethers.parseEther("100"), // 0.1 ETH fee for WETH version, 100 XTER for XTER version
       1000000000, // initial supply 1B (不带单位，在XERC20构造函数中处理)
       isWETHVersion ? 30 : 3000, // initial offset 30 WETH/3000 XTER
       100, // max transaction
@@ -397,13 +395,13 @@ describe("Test Bonding Contract", function () {
           reserveB
         );
 
-      // Treasury should have 100 XTER fee
+      // Treasury should have 0 XTER (no fee after removal)
       expect(
         hre.ethers.formatEther(await xterToken!.balanceOf(treasury.address))
-      ).to.be.equal("100.0");
+      ).to.be.equal("0.0");
       expect(
         hre.ethers.formatEther(await xterToken!.balanceOf(rewardPool.target))
-      ).to.be.equal("4.0");
+      ).to.be.equal("8.0");
 
       // Founder should have received tokens
       expect(await token.balanceOf(founder.address)).to.be.gt(0);
@@ -541,8 +539,8 @@ describe("Test Bonding Contract", function () {
           reserveB
         );
 
-      // Treasury should have received fee in ETH
-      expect(await treasury.provider?.getBalance(treasury.address)).to.be.equal(ethers.parseEther("10000") + ethers.parseEther("0.1"));
+      // Treasury should have received no fee in ETH (fee removed)
+      expect(await treasury.provider?.getBalance(treasury.address)).to.be.equal(ethers.parseEther("10000"));
 
       //reward pool should have some WETH 
       const wethContract = await ethers.getContractAt("IERC20", WETH.target);
@@ -613,8 +611,8 @@ describe("Test Bonding Contract", function () {
           reserveB
         );
 
-      // Treasury should have received fee in ETH
-      expect(await treasury.provider?.getBalance(treasury.address)).to.be.equal(ethers.parseEther("10000") + ethers.parseEther("0.1"));
+      // Treasury should have received no fee in ETH (fee removed)
+      expect(await treasury.provider?.getBalance(treasury.address)).to.be.equal(ethers.parseEther("10000"));
 
       // reward pool should have some WETH 
       const wethContract2 = await ethers.getContractAt("IERC20", WETH.target);
@@ -1325,8 +1323,6 @@ describe("Test Bonding Contract", function () {
       const customBonding = await deployBonding(
         xFactory.target,
         xRouter.target,
-        treasury.address,
-        ethers.parseEther("0.1"), // 0.1 ETH fee
         1000000000, // initial supply 1B
         2, // 关键：initial offset 2 (合约内部会乘以1 ether，所以传入2而不是ethers.parseEther("2"))
         100, // max transaction

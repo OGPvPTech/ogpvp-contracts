@@ -30,15 +30,12 @@ contract Bonding is
 {
     using SafeERC20 for IERC20;
 
-    address private _feeTo;
-
     XFactory public factory;
     XRouter internal router;
     WarfareManager internal warfareManager;
     uint256 internal initialSupply; // S: default initial supply 1000000000 (TOKEN)
     uint256 internal initialOffset; // A: default offset 30 (ETH)
 
-    uint256 internal fee;
     uint256 internal maxTx;
 
     address public preWarStakingContract;
@@ -84,8 +81,6 @@ contract Bonding is
      * @dev Initializes the contract with essential addresses and parameters
      * @param factory_ Address of the XFactory contract
      * @param router_ Address of the XRouter contract
-     * @param feeTo_ Address to receive fees
-     * @param fee_ Fee percentage for token creation
      * @param initialSupply_ Initial token supply
      * @param initialOffset_ Initial offset
      * @param maxTx_ Maximum transaction amount
@@ -94,8 +89,6 @@ contract Bonding is
     function initialize(
         address factory_,
         address router_,
-        address feeTo_,
-        uint256 fee_,
         uint256 initialSupply_,
         uint256 initialOffset_,
         uint256 maxTx_,
@@ -108,9 +101,6 @@ contract Bonding is
 
         factory = XFactory(factory_);
         router = XRouter(payable(router_));
-
-        _feeTo = feeTo_;
-        fee = fee_;
 
         initialSupply = initialSupply_; // 1000000000 TOKEN
         initialOffset = initialOffset_ * 1 ether; // 30 ETH
@@ -164,23 +154,6 @@ contract Bonding is
         initialSupply = newSupply;
     }
 
-    /**
-     * @dev Sets the fee percentage and recipient address
-     * @param newFee New fee percentage
-     * @param newFeeTo New fee recipient address
-     */
-    function setFee(uint256 newFee, address newFeeTo) public onlyOwner {
-        fee = newFee;
-        _feeTo = newFeeTo;
-    }
-
-    /**
-     * @dev Gets the current fee amount
-     * @return Current fee in wei
-     */
-    function getFee() public view returns (uint256) {
-        return fee;
-    }
 
     /**
      * @dev Sets the maximum transaction amount
@@ -334,7 +307,7 @@ contract Bonding is
         string[4] memory urls,
         uint256 purchaseAmount
     ) internal returns (address, address) {
-        if (purchaseAmount < fee) {
+        if (purchaseAmount <= 0) {
             revert InvalidPurchaseAmount();
         }
 
@@ -343,17 +316,12 @@ contract Bonding is
             revert InsufficientAmount();
         }
 
-        // Transfer fee
-        IERC20(assetToken).safeTransferFrom(msg.sender, _feeTo, fee);
-
-        uint256 initialPurchase = purchaseAmount - fee;
-        if (initialPurchase > 0) {
-            IERC20(assetToken).safeTransferFrom(
-                msg.sender,
-                address(this),
-                initialPurchase
-            );
-        }
+        // Transfer the full purchase amount to this contract
+        IERC20(assetToken).safeTransferFrom(
+            msg.sender,
+            address(this),
+            purchaseAmount
+        );
 
         // Create token
         (address token, address pair) = _createToken(
@@ -366,7 +334,7 @@ contract Bonding is
         );
 
         // Handle initial purchase
-        _handleInitialPurchase(token, pair, initialPurchase, false);
+        _handleInitialPurchase(token, pair, purchaseAmount, false);
 
         return (token, pair);
     }
@@ -408,14 +376,9 @@ contract Bonding is
         string memory img,
         string[4] memory urls
     ) public payable nonReentrant returns (address, address) {
-        if (msg.value < fee) {
+        if (msg.value <= 0) {
             revert InvalidMsgValue();
         }
-
-        // Transfer fee
-        payable(_feeTo).transfer(fee);
-
-        uint256 initialPurchase = msg.value - fee;
 
         // Create token
         (address token, address pair) = _createToken(
@@ -428,7 +391,7 @@ contract Bonding is
         );
 
         // Handle initial purchase with ETH
-        _handleInitialPurchase(token, pair, initialPurchase, true);
+        _handleInitialPurchase(token, pair, msg.value, true);
 
         return (token, pair);
     }

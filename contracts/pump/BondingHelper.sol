@@ -18,7 +18,6 @@ interface IBonding {
     function getTokenInfo(address) external view returns (Token memory);
     function factory() external view returns (address);
     function getRouter() external view returns (address);
-    function getFee() external view returns (uint256);
 }
 
 /**
@@ -213,14 +212,4 @@ contract BondingHelper is
         return address(router);
     }
 
-    /**
-     * @dev Getter for fee amount
-     * @return Current fee in wei
-     */
-    function getFee() external view returns (uint256) {
-        if (address(bonding) == address(0)) {
-            return 0;
-        }
-        return bonding.getFee();
-    }
 } 

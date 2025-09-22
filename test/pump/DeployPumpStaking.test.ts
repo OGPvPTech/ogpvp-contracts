@@ -158,8 +158,6 @@ async function deployCompleteBondingEcosystem() {
     const bonding = await deployBonding(
         await xFactory.getAddress(),
         await xRouter.getAddress(),
-        deployer.address, // feeTo
-        ethers.parseEther("0.1"), // fee
         1000000000, // initialSupply
         30, // initialOffset
         100, // maxTx

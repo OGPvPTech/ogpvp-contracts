@@ -939,4 +939,39 @@ contract PreWarStaking is
             }
         }
     }
+
+    /**
+     * @dev Get user's stake amounts for specific token addresses
+     * @param user The user address
+     * @param tokenAddresses Array of token addresses to query
+     * @return stakeAmounts Array of user's stake amounts in corresponding PumpStaking contracts
+     */
+    function getUserStakeAmountsByTokenAddresses(
+        address user,
+        address[] memory tokenAddresses
+    ) public view returns (uint256[] memory stakeAmounts) {
+        stakeAmounts = new uint256[](tokenAddresses.length);
+        
+        for (uint256 i = 0; i < tokenAddresses.length; i++) {
+            address tokenAddress = tokenAddresses[i];
+            
+            // Find the country ID for this token address
+            uint256 countryId = type(uint256).max; // Initialize with invalid value
+            for (uint256 j = 0; j < 10; j++) {
+                if (top10TokenAddress[top10Countries[j]] == tokenAddress) {
+                    countryId = top10Countries[j];
+                    break;
+                }
+            }
+            
+            // If token address found and PumpStaking contract exists, get stake amount
+            if (countryId != type(uint256).max && countryPumpStakingAddress[countryId] != address(0)) {
+                (uint256 stakeAmount, , , , , ) = IPumpStaking(countryPumpStakingAddress[countryId])
+                    .getUserStakeInfo(user);
+                stakeAmounts[i] = stakeAmount;
+            } else {
+                stakeAmounts[i] = 0;
+            }
+        }
+    }
 }
